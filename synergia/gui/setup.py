@@ -261,15 +261,20 @@ def page(editing: bool = False) -> None:
             cards: dict[str, ui.card] = {}
             images: dict[str, ui.image] = {}
 
+            chosen = ui.label().classes("text-sm font-semibold")
+
             def select(key: str) -> None:
                 st["theme"] = key
                 for k, c in cards.items():
-                    c.classes(replace="cursor-pointer border-2 " +
-                              ("border-primary" if k == key else "border-transparent"))
+                    c.classes(add="selected") if k == key else c.classes(remove="selected")
+                chosen.text = f"Selected: {themes.THEMES[key]['label']}"
 
             with grid:
                 for key, t in themes.THEMES.items():
-                    with ui.card().on("click", lambda k=key: select(k)) as card:
+                    with ui.card().classes("theme-card").on("click", lambda k=key: select(k)) as card:
+                        with ui.element("div").classes("theme-check"):
+                            ui.icon("check_circle", size="16px")
+                            ui.label("Selected")
                         images[key] = ui.image().classes("w-full rounded")
                         with ui.row().classes("items-center gap-2"):
                             for col in (t["paper"]["accent"], t["paper"]["accent2"], t["paper"]["ink"]):

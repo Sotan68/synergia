@@ -49,6 +49,15 @@ body{background:#F6F7F9;color:#1D2130}
 .q-field--outlined .q-field__control{border-radius:10px}
 .nav-btn{border-radius:10px}
 .nav-btn.active{background:color-mix(in srgb,var(--q-primary) 10%,white)}
+.theme-card{position:relative;cursor:pointer;transition:box-shadow .15s,border-color .15s,background .15s}
+.theme-card:hover{border-color:#C9CDD6}
+.theme-card.selected{border-color:var(--q-primary)!important;
+  box-shadow:0 0 0 2px var(--q-primary),0 4px 14px rgba(16,24,40,.10);
+  background:color-mix(in srgb,var(--q-primary) 6%,white)}
+.theme-card .theme-check{display:none;position:absolute;top:10px;right:10px;z-index:1;
+  background:var(--q-primary);color:#fff;border-radius:999px;padding:3px 10px 3px 6px;
+  font-size:12px;font-weight:600;align-items:center;gap:4px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.theme-card.selected .theme-check{display:flex}
 """
 
 
