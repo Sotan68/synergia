@@ -243,18 +243,26 @@ def status_badge(folder: Path) -> None:
     from synergia.publish import read_ledger
     from synergia.publish import schedule as sch
 
-    yt = read_ledger(folder).get("youtube")
+    ledger = read_ledger(folder)
+    yt = ledger.get("youtube")
     if not yt:
         from synergia.publish import queue
         q = queue.entry(folder)
         if q:
             ui.badge(f"queued · live {sch.fmt(datetime.fromisoformat(q['publish_at']))}", color="info")
-        return
-    at = yt.get("publish_at")
-    if at and datetime.fromisoformat(at) > sch.now():
-        ui.badge(f"goes live {sch.fmt(datetime.fromisoformat(at))}", color="secondary")
     else:
-        ui.badge("✓ on YouTube", color="positive")
+        at = yt.get("publish_at")
+        if at and datetime.fromisoformat(at) > sch.now():
+            ui.badge(f"goes live {sch.fmt(datetime.fromisoformat(at))}", color="secondary")
+        else:
+            ui.badge("✓ on YouTube", color="positive")
+    if ledger.get("instagram"):
+        ui.badge("✓ on Instagram", color="positive").props("outline")
+    else:
+        from synergia.publish import instagram, queue
+        reel = queue.ig_entry(folder) if instagram.is_configured() else None
+        if reel and datetime.fromisoformat(reel["publish_at"]) > sch.now():
+            ui.badge(f"Reel {sch.fmt(datetime.fromisoformat(reel['publish_at']))}", color="info")                 .props("outline")
 
 
 def run_preview(folder: Path, on_new: Callable | None = None) -> None:

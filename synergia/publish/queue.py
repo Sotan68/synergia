@@ -1,9 +1,13 @@
-"""Upload queue: approved videos waiting for their YouTube upload, each with a reserved go-live slot.
+"""Upload queue: approved videos waiting for their YouTube upload (and Instagram Reel), each with a
+reserved go-live slot.
 
 YouTube's free API quota allows about 6 uploads a day, so a week of videos can't all go up at once.
 Approved videos are queued in <cache_dir>/queue.json with a publish time. upload_due() uploads the
 ones next in line, up to what's left of today's quota. Autopilot calls it right after approval, and a
 daily Windows scheduled task (`main.py --upload-due`) calls it for the rest.
+
+Instagram can't schedule through its API, so post_due_instagram() posts each Reel at the entry's
+go-live time; the same task also runs a few minutes before every slot for that.
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ from synergia.config import CFG
 from synergia.publish import find_video, load_post, read_ledger
 
 QUEUED, UPLOADED, FAILED = "queued", "uploaded", "failed"
+IG_ONLY = "instagram-only"   # scheduled from the Upload page for Instagram only (no YouTube upload)
 MAX_ATTEMPTS = 3   # a video that fails this many runs in a row is marked failed (not retried forever)
 
 
@@ -58,10 +63,10 @@ def _when(item: dict) -> datetime:
 
 
 def queued_times() -> set[datetime]:
-    """Go-live times reserved by queued (not yet uploaded) videos."""
+    """Go-live times reserved by queued (not yet uploaded) videos and by Reels waiting to be posted."""
     out = set()
     for it in load():
-        if it.get("status") == QUEUED:
+        if it.get("status") == QUEUED or (it.get("status") in (UPLOADED, IG_ONLY) and _ig_pending(it)):
             try:
                 out.add(_when(it))
             except (KeyError, ValueError):
@@ -248,3 +253,203 @@ def last_status() -> dict:
         return json.loads(status_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+# ---------------------------------------------------------------- Instagram
+
+IG_POSTED, IG_FAILED = "posted", "failed"
+IG_LOCK_STALE = 3 * 3600   # seconds after which a leftover lock (crashed run) is ignored
+
+
+def _ig_pending(it: dict) -> bool:
+    return it.get("ig_status") not in (IG_POSTED, IG_FAILED)
+
+
+def ig_entry(folder: Path) -> dict | None:
+    """The entry whose Reel for this run folder is still to be posted, if any."""
+    from synergia.publish import instagram
+    try:
+        rel = _rel(folder)
+    except ValueError:
+        return None
+    since = instagram.connected_at()
+    for it in load():
+        try:
+            if it.get("folder") == rel and _ig_pending(it) and (since is None or _when(it) >= since):
+                return it
+        except (KeyError, ValueError):
+            pass
+    return None
+
+
+def add_reel(folder: Path, when: datetime, youtube_url: str | None = None) -> dict:
+    """Schedule a Reel for `folder` at `when` (Upload page). A Reel already waiting for this
+    folder is moved to the new time instead of being posted twice."""
+    rel = _rel(folder)
+    items = load()
+    for it in items:
+        if it.get("folder") == rel and _ig_pending(it) and it.get("status") != FAILED:
+            it.update(publish_at=when.isoformat(timespec="minutes"), ig_attempts=0, ig_error="")
+            save(items)
+            return it
+    it = {"folder": rel, "publish_at": when.isoformat(timespec="minutes"),
+          "status": UPLOADED if youtube_url else IG_ONLY, "url": youtube_url,
+          "added_at": datetime.now().isoformat(timespec="seconds"), "attempts": 0, "source": "upload"}
+    items.append(it)
+    save(items)
+    return it
+
+
+def ig_status_path() -> Path:
+    return CFG.output.cache_dir / "instagram_status.json"
+
+
+def _key(it: dict) -> tuple:
+    return it.get("folder"), it.get("added_at")
+
+
+def _update_item(it: dict, **fields) -> None:
+    """Change one entry, re-reading the file first so a YouTube run at the same time isn't undone."""
+    items = load()
+    for o in items:
+        if _key(o) == _key(it):
+            o.update(fields)
+    it.update(fields)
+    save(items)
+
+
+def ig_due(items: list[dict], now: datetime, lead: timedelta, since: datetime | None) -> list[dict]:
+    """Queue entries whose Reel should be posted now: go-live within `lead` (or already past),
+    not posted or given up on, and queued for a time after Instagram was connected."""
+    out = []
+    for it in items:
+        if it.get("ig_status") in (IG_POSTED, IG_FAILED) or "publish_at" not in it:
+            continue
+        try:
+            when = _when(it)
+        except ValueError:
+            continue
+        if when > now + lead or (since is not None and when < since):
+            continue
+        out.append(it)
+    return sorted(out, key=_when)
+
+
+class _Lock:
+    """One Instagram run at a time (the GUI and the scheduled task could start together)."""
+
+    def __init__(self) -> None:
+        self.path = CFG.output.cache_dir / "instagram.lock"
+        self.held = False
+
+    def __enter__(self) -> bool:
+        import os
+        import time as _t
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if _t.time() - self.path.stat().st_mtime > IG_LOCK_STALE:
+                self.path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        try:
+            os.close(os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            self.held = True
+        except FileExistsError:
+            self.held = False
+        return self.held
+
+    def __exit__(self, *exc) -> None:
+        if self.held:
+            self.path.unlink(missing_ok=True)
+
+
+def _default_poster(post, publish_at, on_status):
+    from synergia.publish import instagram
+    return instagram.publish(post, at=publish_at, on_status=on_status)
+
+
+def post_due_instagram(ref: datetime | None = None, poster: Callable | None = None,
+                       on_item: Callable[[str, dict], None] | None = None,
+                       since: datetime | None = None) -> dict:
+    """Post the Reels of queued videos whose go-live time has come (or comes within
+    [instagram] prepare_minutes; those are prepared now and go live on time).
+
+    on_item(event, info) gets "start", "status", "done" or "error". Returns (and saves to
+    instagram_status.json) {ran_at, posted, errors, needs_sign_in, stopped}.
+    """
+    from synergia.publish import instagram
+    from synergia.publish import schedule as sch
+
+    poster = poster or _default_poster
+    now = ref or sch.now()
+    lead = timedelta(minutes=int(getattr(getattr(CFG, "instagram", None), "prepare_minutes", 10)))
+    if since is None:
+        since = instagram.connected_at()
+    summary: dict = {"ran_at": now.isoformat(timespec="seconds"), "posted": [], "errors": [],
+                     "needs_sign_in": False, "stopped": ""}
+    with _Lock() as got:
+        if not got:
+            summary["stopped"] = "another Instagram run is still going"
+            return summary
+        for it in ig_due(load(), now, lead, since):
+            folder = _abs(it["folder"])
+            if not folder.is_dir() or not find_video(folder):
+                _update_item(it, ig_status=IG_FAILED, ig_error="the run folder or its video no longer exists")
+                summary["errors"].append({"folder": it["folder"], "error": it["ig_error"]})
+                continue
+            prev = read_ledger(folder).get("instagram")
+            if prev:   # posted by hand meanwhile
+                _update_item(it, ig_status=IG_POSTED, ig_url=prev.get("url"))
+                continue
+            when = _when(it)
+            if on_item:
+                on_item("start", {"folder": it["folder"], "publish_at": when})
+            try:
+                res = poster(load_post(folder), when,
+                             lambda msg, f=it["folder"]: on_item and on_item("status", {"folder": f, "text": msg}))
+            except instagram.NeedsSignIn as e:
+                summary.update(needs_sign_in=True, stopped=str(e))
+                break
+            except Exception as e:  # noqa: BLE001 — record, then continue or stop
+                n = int(it.get("ig_attempts", 0)) + 1
+                _update_item(it, ig_attempts=n, ig_error=str(e),
+                             **({"ig_status": IG_FAILED} if n >= MAX_ATTEMPTS else {}))
+                summary["errors"].append({"folder": it["folder"], "error": str(e)})
+                if on_item:
+                    on_item("error", {"folder": it["folder"], "error": str(e)})
+                if isinstance(e, instagram.NotConfigured) or instagram.is_limit_error(e):
+                    summary["stopped"] = str(e)
+                    break
+                continue
+            _update_item(it, ig_status=IG_POSTED, ig_url=res.get("url"), ig_error="")
+            done = {"folder": it["folder"], "url": res.get("url"), "publish_at": it["publish_at"]}
+            summary["posted"].append(done)
+            if on_item:
+                on_item("done", done)
+    p = ig_status_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
+    return summary
+
+
+def ig_last_status() -> dict:
+    try:
+        return json.loads(ig_status_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def ig_waiting() -> list[dict]:
+    """Queue entries whose Reel is still to be posted (go-live after Instagram was connected)."""
+    from synergia.publish import instagram
+    since = instagram.connected_at()
+    out = []
+    for it in load():
+        if it.get("ig_status") in (IG_POSTED, IG_FAILED):
+            continue
+        try:
+            if since is None or _when(it) >= since:
+                out.append(it)
+        except (KeyError, ValueError):
+            pass
+    return sorted(out, key=_when)

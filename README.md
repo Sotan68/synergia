@@ -122,6 +122,26 @@ Synergia can upload a rendered video as a YouTube Short through the official You
 - **About 6 uploads per day.** This limit counts uploads, not go-live times, so you can schedule 6 a day as far ahead as you like. The free quota is 10,000 units and each upload costs 1,600.
 - **Sign-in expires weekly while the app is in "Testing" mode.** Synergia simply asks you to sign in again. To stop this, set the app's publishing status to **In production** on the Audience page.
 
+## Posting to Instagram
+Synergia can post your videos as **Instagram Reels** through Meta's official Instagram API (with Instagram Login). It's free, needs a **professional** account (Creator or Business), and doesn't need a Facebook Page.
+
+**One-time setup (about 10 minutes):**
+1. Go to [developers.facebook.com](https://developers.facebook.com), log in, and **Create app**. Pick the use case **Manage messaging & content on Instagram**. The app can stay in **Development** mode: that's enough for posting to your own account.
+2. In the app, open **Instagram → API setup with Instagram login**. Under **Generate access tokens**, click **Add account** and log in to your Instagram. If Instagram shows a tester invite, accept it (Instagram app → Settings → Apps and websites → Tester invites).
+3. Click **Generate token** next to your account, copy the whole token, and paste it on Synergia's **Upload** page under **Connect Instagram**. It shows your @username when it works. The token is saved in the profile's `secrets/instagram_token.json`.
+
+**How it works:**
+- **Upload page:** tick videos and press **Post to Instagram now**. They go public right away. The preview shows the Instagram caption and warns about videos Instagram won't take.
+- **Autopilot:** once Instagram is connected, every video you schedule also posts as a Reel at its slot time, the same time it goes live on YouTube. Videos queued before you connected aren't posted.
+- **Caption:** the title, a blank line, then the description from `caption.txt`. Instagram allows 5 hashtags per post, so only the first 5 are kept (`max_hashtags`). Engine C's credit line stays.
+- **The video is shared through a temporary link.** Instagram's API downloads the video from a public address instead of taking a file. While a Reel is being posted, Synergia serves that one video at a random address through a free Cloudflare quick tunnel and closes it when Instagram has the file. The tool for this, `cloudflared.exe`, is downloaded to `tools/` the first time. No Cloudflare account is needed.
+- Each post is logged to `posted.json` (✓ on Instagram in the Library), so nothing posts twice.
+
+**Limits to know:**
+- **Instagram can't schedule posts through its API**, so Synergia posts each Reel itself at its slot time. The scheduled task (see Autopilot) runs `prepare_minutes` (10) before every slot: Instagram processes the video and it goes live at the slot. **The PC must be on then.** If it was off, the Reel posts at the next startup.
+- **The token lasts 60 days.** Synergia renews it every few days while it's in use, so it only runs out if Synergia doesn't run for about two months. Then the Autopilot page asks you to paste a new one.
+- 100 API posts a day and Reels of 3 seconds to 15 minutes, up to 300 MB. Settings are in `[instagram]` in `config.toml`.
+
 ## Autopilot (a week of videos in one go)
 Open the **Autopilot** page in the browser interface (`python main.py --gui`). It renders a whole batch, then you review it and schedule it.
 
@@ -138,9 +158,10 @@ Open the **Autopilot** page in the browser interface (`python main.py --gui`). I
    - **Replace** a podcast clip with one of the spare moments.
 
    A video that failed can be retried. Replacing or regenerating deletes the old render, unless it's on YouTube or queued. Dropped videos stay in the Library.
-3. **Schedule approved.** Each approved video gets the next free posting slot (`schedule_slots`), which manual uploads also respect. As many as today's quota allows upload right away. The rest wait in the upload queue (`cache/queue.json`), and their slots are already reserved.
+3. **Schedule approved.** Each approved video gets the next free posting slot (`schedule_slots`), which manual uploads also respect. With Instagram connected, it also posts as a Reel at that time. As many as today's quota allows upload right away. The rest wait in the upload queue (`cache/queue.json`), and their slots are already reserved.
 
-**Daily uploads.** Press **Install daily uploads** once. This creates a Windows scheduled task called "Synergia uploads". Every day at `upload_time` (default 10:15, just after YouTube's quota resets at 10:00 Romanian time), it runs `main.py --upload-due`. That uploads the next videos in line, up to `daily_upload_limit` (6). Each one is uploaded days before it goes live.
+**Scheduled task.** Press **Install the scheduled task** once. This creates a Windows scheduled task called "Synergia uploads". Every day at `upload_time` (default 10:15, just after YouTube's quota resets at 10:00 Romanian time), it runs `main.py --upload-due`. That uploads the next videos in line, up to `daily_upload_limit` (6). Each one is uploaded days before it goes live.
+- **With Instagram connected**, the task also runs 10 minutes before each posting slot to post that slot's Reel. After connecting Instagram or changing `schedule_slots`, the Autopilot page shows **Update the scheduled task**: press it once.
 - If the PC was off at 10:15, the task runs at the next startup. If a video's slot passed meanwhile, it moves to the next free slot.
 - The task runs while you're logged in to Windows, without a window. Its log is `cache/autopilot.log`, and the Autopilot page shows the last run.
 - **Sign-in:** while your Google OAuth app is in *Testing* mode, the YouTube sign-in expires every 7 days. The background task can't open a browser, so the page shows **Sign in again**. To stop this, set the app's publishing status to **In production** (Google Auth Platform → Audience).

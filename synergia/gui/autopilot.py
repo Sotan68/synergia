@@ -1,4 +1,5 @@
-"""Autopilot page: render a week of videos in one go, review them, and queue them for YouTube."""
+"""Autopilot page: render a week of videos in one go, review them, and queue them for YouTube
+and Instagram."""
 from __future__ import annotations
 
 import time
@@ -30,7 +31,7 @@ def _fmt(at: str | datetime) -> str:
 # ================================================================ status strip
 
 def status_strip() -> None:
-    from synergia.publish import queue, task
+    from synergia.publish import instagram, queue, task
     from synergia.publish import youtube
 
     @ui.refreshable
@@ -39,54 +40,90 @@ def status_strip() -> None:
                          key=lambda i: i["publish_at"])
         last = queue.last_status()
         t = task.status()
+        yt_on, ig_on = youtube.is_configured(), instagram.is_configured()
         with ui.card().classes("w-full gap-2 py-3"):
             with ui.row().classes("w-full items-center gap-x-6 gap-y-1"):
                 ui.label("Upload queue").classes("font-semibold")
                 ui.label(f"{len(waiting)} waiting" + (f" · next goes live {_fmt(waiting[0]['publish_at'])}"
                                                       if waiting else "")).classes("text-sm")
-                ui.label(f"{queue.uploads_today()}/{queue.daily_limit()} uploads used today") \
-                    .classes("text-sm opacity-60")
+                if yt_on:
+                    ui.label(f"{queue.uploads_today()}/{queue.daily_limit()} uploads used today") \
+                        .classes("text-sm opacity-60")
                 if t.get("installed"):
-                    ui.label(f"Daily uploads: on ({task.upload_time()}"
+                    ui.label(f"Scheduled task: on ({', '.join(t.get('times') or [task.upload_time()])}"
                              + (f", last ran {t['last_run']}" if t.get("last_run") else "") + ")") \
                         .classes("text-sm text-positive")
                 else:
-                    ui.label("Daily uploads: off").classes("text-sm text-warning")
-            if last:
-                msg = f"Last upload run {last.get('ran_at', '')[:16].replace('T', ' ')}: " \
+                    ui.label("Scheduled task: off").classes("text-sm text-warning")
+            if yt_on and last:
+                msg = f"Last YouTube run {last.get('ran_at', '')[:16].replace('T', ' ')}: " \
                       f"{len(last.get('uploaded', []))} uploaded"
                 if last.get("errors"):
                     msg += f", {len(last['errors'])} failed ({last['errors'][-1]['error'][:120]})"
                 if last.get("stopped"):
                     msg += f". Stopped: {last['stopped'][:140]}"
                 ui.label(msg).classes("text-xs opacity-60")
-            if last.get("needs_sign_in"):
+            if yt_on and last.get("needs_sign_in"):
                 ui.label("The YouTube sign-in expired, so the daily job can't upload. Sign in again.") \
                     .classes("text-sm text-warning")
-            elif youtube.is_configured() and not youtube.can_read_schedule():
+            elif yt_on and not youtube.can_read_schedule():
                 ui.label("Queued videos only skip slots Synergia booked. Sign in again so they also "
                          "skip videos scheduled in YouTube Studio.").classes("text-sm text-warning")
+
+            reels = queue.ig_waiting() if ig_on else []
+            ig_last = queue.ig_last_status() if ig_on else {}
+            if ig_on:
+                with ui.row().classes("w-full items-center gap-x-6 gap-y-1"):
+                    ui.label(f"Instagram @{instagram.username()}").classes("font-semibold")
+                    ui.label(f"{len(reels)} Reel{'s' if len(reels) != 1 else ''} to post"
+                             + (f" · next {_fmt(reels[0]['publish_at'])}" if reels else "")).classes("text-sm")
+                if ig_last:
+                    msg = f"Last Instagram run {ig_last.get('ran_at', '')[:16].replace('T', ' ')}: " \
+                          f"{len(ig_last.get('posted', []))} posted"
+                    if ig_last.get("errors"):
+                        msg += f", {len(ig_last['errors'])} failed ({ig_last['errors'][-1]['error'][:120]})"
+                    if ig_last.get("stopped") and not ig_last.get("needs_sign_in"):
+                        msg += f". Stopped: {ig_last['stopped'][:140]}"
+                    ui.label(msg).classes("text-xs opacity-60")
+                if ig_last.get("needs_sign_in"):
+                    ui.label("The Instagram token expired. Paste a new one on the Upload page.") \
+                        .classes("text-sm text-warning")
+                ui.label("Instagram can't schedule posts, so each Reel is posted at its slot time by the "
+                         "scheduled task: keep the PC on then (a missed one posts when it's next on).") \
+                    .classes("text-xs opacity-60")
+            if t.get("installed") and t.get("outdated"):
+                ui.label("The scheduled task doesn't run at the times your posting slots need "
+                         "(Instagram connected or slots changed). Update it.").classes("text-sm text-warning")
+
             with ui.row().classes("gap-2"):
-                if youtube.is_configured():
+                if yt_on or ig_on:
                     if not t.get("installed"):
-                        ui.button("Install daily uploads", icon="schedule", on_click=install) \
+                        ui.button("Install the scheduled task", icon="schedule", on_click=install) \
                             .props("size=sm")
+                    elif t.get("outdated"):
+                        ui.button("Update the scheduled task", icon="schedule", on_click=install) \
+                            .props("size=sm")
+                if yt_on:
                     if waiting:
                         ui.button("Upload due now", icon="cloud_upload", on_click=upload_now) \
                             .props("outline size=sm")
                     if last.get("needs_sign_in") or not youtube.can_read_schedule():
                         ui.button("Sign in again", icon="login", on_click=sign_in).props("size=sm")
-                    if t.get("installed"):
-                        ui.button("Turn off daily uploads", on_click=uninstall) \
-                            .props("flat size=sm color=grey")
-                else:
-                    ui.label("YouTube isn't set up yet (see the Upload page), so videos can be made "
-                             "and reviewed but not queued.").classes("text-sm opacity-70")
+                if reels:
+                    ui.button("Post due Reels now", icon="send", on_click=post_now) \
+                        .props("outline size=sm") \
+                        .tooltip("Posts the Reels whose slot has come (or comes within a few minutes)")
+                if (yt_on or ig_on) and t.get("installed"):
+                    ui.button("Turn off the scheduled task", on_click=uninstall) \
+                        .props("flat size=sm color=grey")
+                if not yt_on and not ig_on:
+                    ui.label("Neither YouTube nor Instagram is set up yet (see the Upload page), so "
+                             "videos can be made and reviewed but not queued.").classes("text-sm opacity-70")
 
     async def install() -> None:
         res = await busy("Creating the scheduled task…", task.install)
         if res:
-            ui.notify(f"Daily uploads on: {res}", type="positive")
+            ui.notify(f"Scheduled task on: {res}", type="positive")
         strip.refresh()
 
     async def uninstall() -> None:
@@ -104,8 +141,40 @@ def status_strip() -> None:
         await upload_due_ui()
         strip.refresh()
 
+    async def post_now() -> None:
+        await post_due_ui()
+        strip.refresh()
+
     strip()
     return strip
+
+
+async def post_due_ui(results: ui.element | None = None) -> dict | None:
+    """Post the Reels that are due now, with a per-video result line."""
+    from synergia.publish import queue
+
+    lines: list[tuple[str, str]] = []
+
+    def on_item(event: str, info: dict) -> None:
+        if event == "done":
+            lines.append(("positive", f"✓ Reel {info['folder'].split('/')[-1]} → {info['url']}"))
+        elif event == "error":
+            lines.append(("negative", f"✗ Reel {info['folder'].split('/')[-1]}: {info['error']}"))
+
+    s = await busy("Posting to Instagram…", queue.post_due_instagram, None, None, on_item)
+    if s is None:
+        return None
+    if results is not None:
+        with results:
+            for color, text in lines:
+                ui.label(text).classes(f"text-sm text-{color}")
+    if not s["posted"] and not s["errors"] and not s["stopped"]:
+        ui.notify("No Reel is due yet. Each one posts at its slot time.", type="info")
+    else:
+        ui.notify(f"{len(s['posted'])} Reel{'s' if len(s['posted']) != 1 else ''} posted"
+                  + (f". {s['stopped']}" if s["stopped"] else ""),
+                  type="positive" if not s["errors"] and not s["stopped"] else "warning", multi_line=True)
+    return s
 
 
 async def upload_due_ui(results: ui.element | None = None) -> dict | None:
@@ -332,7 +401,7 @@ def _item_card(batch: dict, it: dict, refresh) -> None:
 
 
 def review_panel(batch: dict, refresh, strip) -> None:
-    from synergia.publish import queue
+    from synergia.publish import instagram, queue
     from synergia.publish import youtube
 
     c = ap.counts(batch)
@@ -369,10 +438,14 @@ def review_panel(batch: dict, refresh, strip) -> None:
                     .classes("font-semibold")
                 for it, at in zip(approved, slots):
                     ui.label(f"• {_fmt(at)}  {(it.get('topic') or '')[:60]}").classes("text-sm")
-                ui.label(f"{min(today_left, len(approved))} upload now (today's quota); "
-                         + ("the daily job uploads the rest, each before it goes live."
-                            if len(approved) > today_left else "nothing has to wait.")) \
-                    .classes("text-xs opacity-60")
+                if youtube.is_configured():
+                    ui.label(f"YouTube: {min(today_left, len(approved))} upload now (today's quota); "
+                             + ("the daily job uploads the rest, each before it goes live."
+                                if len(approved) > today_left else "nothing has to wait.")) \
+                        .classes("text-xs opacity-60")
+                if instagram.is_configured():
+                    ui.label(f"Instagram: each also posts as a Reel on @{instagram.username()} at its "
+                             "time (the PC must be on then).").classes("text-xs opacity-60")
                 with ui.row().classes("gap-2 pt-2"):
                     ui.button("Schedule", on_click=lambda: dlg.submit(True))
                     ui.button("Cancel", on_click=lambda: dlg.submit(False)).props("flat color=grey")
@@ -383,7 +456,8 @@ def review_panel(batch: dict, refresh, strip) -> None:
             except ValueError as e:
                 ui.notify(str(e), type="negative")
                 return
-            await upload_due_ui(results)
+            if youtube.is_configured():
+                await upload_due_ui(results)
             strip.refresh()
             refresh()
 
@@ -394,7 +468,7 @@ def review_panel(batch: dict, refresh, strip) -> None:
         with ui.row().classes("gap-2"):
             if c.get(ap.REVIEW):
                 ui.button(f"Approve all {c[ap.REVIEW]}", icon="done_all", on_click=approve_all).props("outline")
-            if youtube.is_configured():
+            if youtube.is_configured() or instagram.is_configured():
                 ui.button(f"Schedule approved ({len(approved)})", icon="event", on_click=schedule)
             ui.button("Close batch", on_click=discard).props("flat color=grey") \
                 .tooltip("Hide this batch and start a new one. The videos stay in the Library.")

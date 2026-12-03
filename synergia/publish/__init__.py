@@ -81,3 +81,14 @@ def recent_runs(limit: int = 15) -> list[Path]:
     root = CFG.output.dir
     runs = [d for d in root.glob("*/*") if d.is_dir() and find_video(d)] if root.is_dir() else []
     return sorted(runs, key=lambda d: d.name, reverse=True)[:limit]
+
+
+def https_context():
+    """TLS settings for urllib: certifi's certificate list, because Python's own lookup of the
+    Windows certificate store misses some roots (Cloudflare's, for one) on some PCs."""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()

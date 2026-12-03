@@ -7,7 +7,7 @@ Three layers, later ones win:
                    theme... (profiles/<name>/profile.toml, written by the setup wizard).
 
 Profiles: an install can hold several, each a folder under profiles/ with its own videos (output/),
-history, upload queue and Autopilot batches (cache/) and YouTube sign-in (secrets/). The active one
+history, upload queue and Autopilot batches (cache/) and YouTube/Instagram sign-ins (secrets/). The active one
 is named in profiles/active.txt (or SYNERGIA_PROFILE_NAME / `main.py --profile`). Podcast downloads
 and transcripts are shared in cache/. With no profile yet, CFG.configured is False and the app opens
 the setup wizard. SYNERGIA_PROFILE=<file> loads a single profile file directly (tests, previews).
@@ -122,6 +122,7 @@ def load(path: Path | None = None, profile_file: Path | None = None) -> SimpleNa
     own_secret = home / "secrets" / "client_secret.json"
     cfg.youtube.client_secret = own_secret if own_secret.is_file() else ROOT / cfg.youtube.client_secret
     cfg.youtube.token_file = home / "secrets" / "youtube_token.json"
+    cfg.instagram.token_file = home / "secrets" / "instagram_token.json"
     cfg.root = ROOT
     cfg.profile_file = prof_file
     cfg.profile_name = home.name

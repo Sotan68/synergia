@@ -21,7 +21,8 @@ def upload_due_all() -> None:
 
 
 def upload_due() -> None:
-    """Upload the active profile's queued autopilot videos; log to its cache/autopilot.log."""
+    """Upload the active profile's queued autopilot videos to YouTube and post the Reels that are
+    due on Instagram; log to its cache/autopilot.log."""
     from datetime import datetime
 
     from synergia.config import CFG
@@ -43,13 +44,32 @@ def upload_due() -> None:
         else:
             write(f"  failed: {info['error']}")
 
-    try:
-        s = queue.upload_due(interactive=False, on_item=on_item)
-    except Exception as e:  # noqa: BLE001 — a background job has nowhere else to report
-        write(f"upload run failed: {e}")
-        return
-    write(f"run finished: {len(s['uploaded'])} uploaded, {s['left']} still queued"
-          + (f"; stopped: {s['stopped']}" if s["stopped"] else ""))
+    from synergia.publish import instagram, youtube
+
+    if youtube.is_configured():
+        try:
+            s = queue.upload_due(interactive=False, on_item=on_item)
+            if s["uploaded"] or s["errors"] or s["stopped"]:
+                write(f"run finished: {len(s['uploaded'])} uploaded, {s['left']} still queued"
+                      + (f"; stopped: {s['stopped']}" if s["stopped"] else ""))
+        except Exception as e:  # noqa: BLE001 — a background job has nowhere else to report
+            write(f"upload run failed: {e}")
+    if instagram.is_configured():
+        def on_reel(event: str, info: dict) -> None:
+            if event == "start":
+                write(f"instagram: posting {info['folder']} (goes live {info['publish_at']:%a %d %b %H:%M})")
+            elif event == "done":
+                write(f"  ok {info['url']}")
+            elif event == "error":
+                write(f"  failed: {info['error']}")
+
+        try:
+            s = queue.post_due_instagram(on_item=on_reel)
+            if s["posted"] or s["errors"] or s["needs_sign_in"]:
+                write(f"instagram: {len(s['posted'])} posted"
+                      + (f"; stopped: {s['stopped']}" if s["stopped"] else ""))
+        except Exception as e:  # noqa: BLE001
+            write(f"instagram run failed: {e}")
 
 
 if __name__ == "__main__":
@@ -61,7 +81,7 @@ if __name__ == "__main__":
     ap.add_argument("--gui", action="store_true",
                     help="Open the browser interface instead of the console menu")
     ap.add_argument("--upload-due", action="store_true",
-                    help="Upload queued autopilot videos (used by the daily scheduled task)")
+                    help="Upload queued autopilot videos and post due Reels (used by the scheduled task)")
     ap.add_argument("--profile", metavar="NAME",
                     help="Use this profile (a folder in profiles/) instead of the active one")
     args = ap.parse_args()

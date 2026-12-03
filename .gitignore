@@ -8,6 +8,7 @@ cache/
 output/
 assets/fonts/
 assets/models/
+tools/
 
 # OS / editor
 .DS_Store

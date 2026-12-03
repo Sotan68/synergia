@@ -203,6 +203,15 @@ ask_after_render = true    # offer an upload right after a render (only once You
 # Posting times (local, 24h) used when you answer "n" to "When?": each video takes the next free one.
 schedule_slots = ["12:00", "16:00"]
 
+[instagram]
+# Post the same videos as Instagram Reels. Setup: README → "Posting to Instagram".
+# Instagram can't schedule posts through its API, so Synergia posts each Reel at its slot time
+# (the scheduled task runs a few minutes before each slot; the PC must be on).
+api_version = "v23.0"
+share_to_feed = true       # also show the Reel in the profile grid / feed
+max_hashtags = 5           # Instagram allows 5 hashtags per post; the rest are left out
+prepare_minutes = 10       # start this long before the slot (Instagram processes the video first)
+
 [autopilot]
 # Autopilot page: render a week of videos in one go, review them, and queue them for YouTube.
 count = 14                                   # videos per batch (2 slots/day = a week)
