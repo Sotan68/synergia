@@ -156,8 +156,14 @@ def test_every_theme_has_a_layout_and_numeral(name):
     assert t["layout"]["align"] in ("left", "center")
     assert t["layout"]["highlight"] in ("italic", "color", "marker", "underline")
     assert t["layout"]["header"] in ("rule", "pill", "plain")
-    assert t["quiz"]["style"] in ("sheet", "grid", "cobalt", "plain")
+    from synergia.brand.quiz import FRAMES
+    assert t["quiz"]["style"] in FRAMES
     assert "numeral" in t["fonts"]
+
+
+def test_every_theme_frames_engines_d_e_its_own_way():
+    styles = [themes.THEMES[n]["quiz"]["style"] for n in themes.THEMES]
+    assert len(set(styles)) == len(styles)
 
 
 def test_old_theme_names_still_load():

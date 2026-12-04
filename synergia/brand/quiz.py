@@ -1,9 +1,18 @@
-"""The look of Engines D and E: light "test sheet" slides in white, blue and purple.
+"""The look of Engines D and E ("test sheet" slides), framed differently by every theme.
 
-`[quiz] style` in config.toml picks the surface:
-- "sheet":  the textured paper of Engines A / B, with the slide's content on a white card
-- "grid":   light graph paper, no card
-- "cobalt": a saturated blue background with the content on a white card
+`[quiz] style` picks the frame: the background plus the header and footer around the content.
+The content itself (games, checklists, pick-one cards) always sits in the same column (INNER),
+so every frame works with every game. Each theme has its own frame, echoing its Engine A/B design:
+- "editorial" (Synergia)  textured paper, a big serif italic round number and a serif label
+- "notebook"  (Notebook)  graph paper with a red margin, the label in highlighter, a circled number
+- "poster"    (Cobalt)    blue blocks top and bottom (header and footer on them), light sheet between
+- "cinematic" (Midnight)  a thin gold frame and a gold kicker, like film titles
+- "cards"     (Sunset)    a warm floating card with a coral sticker on its top edge
+- "swiss"     (Minimal)   a red bar, a bold label over a black rule and a big round number
+- "gazette"   (Gazette)   a newspaper masthead with the brand name and a red kicker
+- "terminal"  (Terminal)  scanlines, a `$ command --round 02` prompt and a dashed rule
+- "pop"       (Pop)       halftone dots, the label on a tilted black sticker and a pink number badge
+Older names still work: "sheet" (white card on the theme's paper), "grid", "cobalt", "plain".
 
 Text is always navy on a light surface, one font family per slide ([fonts] quiz_*), and
 **highlighted** words only change colour. The header ("02  Odd one out" over a hairline) and the
@@ -24,6 +33,7 @@ from synergia.config import CFG, hex_to_rgb
 
 K = CFG.quiz
 STYLE = getattr(K, "style", "sheet")
+FRAMES = ("editorial", "notebook", "poster", "cinematic", "cards", "swiss", "gazette", "terminal", "pop")
 BG = hex_to_rgb(K.surface)            # the card / sheet colour (also the tick inside checkboxes)
 TEXT = hex_to_rgb(K.text)
 MUTED = hex_to_rgb(K.muted)
@@ -43,6 +53,16 @@ INNER = Box(CARD.x + 40, BODY.y, CARD.w - 80, BODY.h)
 HEADER_Y = BODY.y + 52                # baseline of the header row
 CONTENT_TOP = HEADER_Y + 60           # first free y under the header rule
 AREA = Box(INNER.x, CONTENT_TOP, INNER.w, INNER.bottom - CONTENT_TOP)   # content under the header
+
+
+def _lc(key: str, default: str) -> tuple[int, int, int]:
+    """A colour from the theme's [layout] section."""
+    return hex_to_rgb(getattr(CFG.layout, key, default))
+
+
+POSTER_TOP = HEADER_Y + 16            # the poster frame's blue block ends here (header sits on it)
+POSTER_BOTTOM = INNER.bottom + 30     # ... and the bottom block starts here (footer sits on it)
+FRAME = (60, 190, CFG.brand.width - 60, BODY.bottom + 130)   # cinematic: the thin gold frame
 
 
 # ---------------------------------------------------------------- backgrounds
@@ -73,8 +93,52 @@ def _cobalt(seed: int, w: int, h: int, variant: int) -> Image.Image:
     return _card(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB"))
 
 
+def _gradient_rows(d: ImageDraw.ImageDraw, w: int, y0: int, y1: int, a, b) -> None:
+    for y in range(y0, y1):
+        k = (y - y0) / max(1, y1 - y0)
+        d.line([(0, y), (w, y)], fill=tuple(int(p + (q - p) * k) for p, q in zip(a, b)))
+
+
+def _floating_card(img: Image.Image) -> Image.Image:
+    """Sunset: a warm white card, rounder, with a soft peach shadow and no outline."""
+    w, h = img.size
+    c = CARD
+    shadow = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(shadow).rounded_rectangle([c.x, c.y + 24, c.right, c.bottom + 24], radius=60, fill=46)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(34))
+    out = img.convert("RGBA")
+    out.alpha_composite(Image.merge("RGBA", (*[Image.new("L", (w, h), v) for v in (120, 50, 20)], shadow)))
+    ImageDraw.Draw(out).rounded_rectangle([c.x, c.y, c.right, c.bottom], radius=60, fill=BG + (255,))
+    return out.convert("RGB")
+
+
+def _frame_background(seed: int, w: int, h: int, variant: int) -> Image.Image | None:
+    """The background of the per-theme frames (None for the older styles)."""
+    if STYLE not in FRAMES:
+        return None
+    img = paper.background(seed, w, h, variant)          # the theme's own surface
+    d = ImageDraw.Draw(img, "RGBA")
+    if STYLE == "notebook":                 # graph paper with a red margin line
+        img = paper.background(seed, w, h, variant, kind="grid")
+        d = ImageDraw.Draw(img, "RGBA")
+        x = INNER.x - 44
+        d.line([(x, 0), (x, h)], fill=(226, 80, 80, 170), width=3)
+    elif STYLE == "poster":                 # blue blocks above and below the sheet
+        a, b = _lc("block", "#2A45F2"), _lc("block2", "#4A2FD6")
+        _gradient_rows(d, w, 0, POSTER_TOP, a, b)
+        _gradient_rows(d, w, POSTER_BOTTOM, h, b, a)
+    elif STYLE == "cinematic":              # a thin gold frame
+        d.rectangle(FRAME, outline=ACCENT + (110,), width=2)
+    elif STYLE == "cards":
+        img = _floating_card(img)
+    return img
+
+
 @lru_cache(maxsize=16)
 def _background(seed: int, w: int, h: int, variant: int) -> Image.Image:
+    framed = _frame_background(seed, w, h, variant)
+    if framed is not None:
+        return framed
     if STYLE == "grid":                     # graph paper, no card
         return paper.background(seed, w, h, variant, kind="grid")
     if STYLE == "cobalt":                   # coloured background + card
@@ -90,8 +154,129 @@ def background(seed: int, width: int | None = None, height: int | None = None,
 
 
 # ---------------------------------------------------------------- chrome
+def _sticker(img: Image.Image, s: str, x: int, cy: int, bg, fg, angle: float, size: int = 38) -> int:
+    """Pop: a tilted pill with a thick black outline and a hard shadow, left edge at x. Returns its width."""
+    f = font(BOLD, size)
+    w, h = int(f.getlength(s)) + 64, int(size * 1.85)
+    tile = Image.new("RGBA", (w + 24, h + 24), (0, 0, 0, 0))
+    t = ImageDraw.Draw(tile)
+    t.rounded_rectangle([10, 10, w + 10, h + 10], h // 2, fill=TEXT + (255,))
+    t.rounded_rectangle([2, 2, w + 2, h + 2], h // 2, fill=tuple(bg) + (255,), outline=TEXT + (255,), width=5)
+    t.text((w / 2 + 2, h / 2 + 4), s, font=f, fill=tuple(fg) + (255,), anchor="mm")
+    tile = tile.rotate(angle, resample=Image.BICUBIC, expand=True)
+    img.paste(tile, (x, cy - tile.height // 2), tile)
+    return tile.width
+
+
+def _frame_header(img: Image.Image, label: str, num: int | None, right: str | None) -> None:
+    """The header of the per-theme frames."""
+    d = ImageDraw.Draw(img, "RGBA")
+    x0, x1, y = INNER.x, INNER.right, HEADER_Y
+    note = font(MED, 30)
+
+    if STYLE == "editorial":                # serif italic number, serif label, hairline
+        x = x0
+        if num is not None:
+            f = font(paper.SERIF_I, 92)
+            d.text((x, y + 6), f"{num:02d}", font=f, fill=ACCENT2, anchor="ls")
+            x += f.getlength(f"{num:02d}") + 22
+        d.text((x, y), label, font=font(paper.SERIF, 52), fill=TEXT, anchor="ls")
+        if right:
+            d.text((x1, y), right, font=note, fill=MUTED, anchor="rs")
+        d.line([(x0, y + 28), (x1, y + 28)], fill=TEXT + (70,), width=1)
+
+    elif STYLE == "notebook":               # highlighter behind the label, a circled number
+        x = x0
+        if num is not None:
+            r, cx, cy = 30, x0 + 30, y - 12
+            for k, dx in ((3, 0), (2, 3)):          # two slightly offset strokes: drawn by hand
+                d.ellipse([cx - r - dx, cy - r + dx, cx + r + dx, cy + r - dx], outline=ACCENT + (230,), width=k)
+            d.text((cx, cy + 2), str(num), font=font(BOLD, 34), fill=ACCENT, anchor="mm")
+            x += 2 * r + 24
+        f = font(SEMI, 38)
+        tw = f.getlength(label)
+        d.polygon([(x - 10, y - 30), (x + tw + 14, y - 34), (x + tw + 10, y + 10), (x - 12, y + 12)],
+                  fill=(255, 226, 92, 190))
+        d.text((x, y), label, font=f, fill=TEXT, anchor="ls")
+        if right:
+            d.text((x1, y), right, font=note, fill=MUTED, anchor="rs")
+
+    elif STYLE == "poster":                 # on the blue block: big lavender number, white label
+        on, soft = _lc("on_block", "#FFFFFF"), _lc("block_accent", "#CFC4FF")
+        y -= 26                             # sit inside the block, clear of its lower edge
+        x = x0
+        if num is not None:
+            f = font(HEAVY, 88)
+            d.text((x - 4, y + 10), f"{num:02d}", font=f, fill=soft, anchor="ls")
+            x += f.getlength(f"{num:02d}") + 22
+        d.text((x, y), label, font=font(BOLD, 44), fill=on, anchor="ls")
+        if right:
+            d.text((x1, y), right, font=note, fill=soft, anchor="rs")
+
+    elif STYLE == "cinematic":              # gold dash + kicker, the round number on the right
+        d.line([(x0, y - 12), (x0 + 64, y - 12)], fill=ACCENT, width=3)
+        d.text((x0 + 84, y), label.upper(), font=font(SEMI, 30), fill=ACCENT, anchor="ls")
+        tail = f"{num:02d}" if num is not None else right
+        if tail:
+            d.text((x1, y), tail, font=font(SEMI, 30), fill=MUTED, anchor="rs")
+
+    elif STYLE == "cards":                  # a coral sticker on the card's top edge
+        s = f"{num:02d}  ·  {label}" if num is not None else label
+        f = font(BOLD, 36)
+        w = f.getlength(s)
+        cx, cy = img.width // 2, CARD.y
+        d.rounded_rectangle([cx - w / 2 - 38, cy - 36, cx + w / 2 + 38, cy + 36], radius=36,
+                            fill=_lc("sticker", "#E4572E"))
+        d.text((cx, cy + 2), s, font=f, fill=(255, 255, 255), anchor="mm")
+        if right:
+            d.text((cx, cy + 76), right, font=note, fill=MUTED, anchor="ms")
+
+    elif STYLE == "swiss":                  # red bar, bold label over a black rule, big number
+        d.rectangle([x0, y - 84, x0 + 150, y - 66], fill=ACCENT)
+        d.text((x0, y), label, font=font(BOLD, 42), fill=TEXT, anchor="ls")
+        if num is not None:
+            d.text((x1, y + 4), f"{num:02d}", font=font(HEAVY, 92), fill=ACCENT, anchor="rs")
+        elif right:
+            d.text((x1, y), right, font=note, fill=MUTED, anchor="rs")
+        d.rectangle([x0, y + 24, x1, y + 28], fill=TEXT)
+
+    elif STYLE == "gazette":                # masthead: rules, the brand name, a red kicker
+        name, size = footer_name(), 60
+        while size > 36 and font(paper.SERIF, size).getlength(name) > INNER.w:
+            size -= 4
+        d.rectangle([x0, y - 112, x1, y - 106], fill=TEXT)
+        d.text(((x0 + x1) // 2, y - 52), name, font=font(paper.SERIF, size), fill=TEXT, anchor="ms")
+        d.line([(x0, y - 34), (x1, y - 34)], fill=TEXT, width=2)
+        d.line([(x0, y - 27), (x1, y - 27)], fill=TEXT, width=1)
+        d.text((x0, y + 8), label.upper(), font=font(BOLD, 28), fill=ACCENT, anchor="ls")
+        tail = f"No. {num:02d}" if num is not None else (right or "")
+        if tail:
+            d.text((x1, y + 8), tail, font=font(MED, 28), fill=MUTED, anchor="rs")
+        d.line([(x0, y + 24), (x1, y + 24)], fill=TEXT + (90,), width=1)
+
+    elif STYLE == "terminal":               # a prompt line, a comment, a dashed rule
+        slug = "_".join(label.lower().split())
+        cmd = f"$ {slug}" + (f" --round {num:02d}" if num is not None else "")
+        d.text((x0, y), cmd, font=font(SEMI, 32), fill=TEXT, anchor="ls")
+        if right:
+            d.text((x1, y), f"# {right.lower()}", font=font(MED, 28), fill=ACCENT, anchor="rs")
+        for x in range(x0, x1, 22):
+            d.line([(x, y + 26), (min(x + 12, x1), y + 26)], fill=MUTED + (200,), width=2)
+
+    elif STYLE == "pop":                    # the label on a tilted black sticker, a pink badge
+        x = x0
+        if num is not None:
+            x += _sticker(img, f"{num:02d}", x, y - 12, ACCENT, (255, 255, 255), 6) + 8
+        _sticker(img, label, x, y - 12, TEXT, paper.PAPER, -3)
+        if right:
+            d.text((x1, y), right, font=note, fill=TEXT, anchor="rs")
+
+
 def header(img: Image.Image, label: str, num: int | None = None, right: str | None = None) -> None:
     """'02  Odd one out' (or just a label) and an optional right-hand note, over a hairline."""
+    if STYLE in FRAMES:
+        _frame_header(img, label, num, right)
+        return
     d = ImageDraw.Draw(img, "RGBA")
     x0, x1, y = INNER.x, INNER.right, HEADER_Y
     f = font(SEMI, 34)
@@ -110,6 +295,8 @@ def footer(img: Image.Image, page: int | None = None, total: int | None = None) 
     base = safe_for(img.height).bottom - 4
     if STYLE == "cobalt":                   # under the card, on the blue
         col, soft = (255, 255, 255), (214, 220, 255)
+    elif STYLE == "poster":                 # on the bottom blue block
+        col, soft = _lc("on_block", "#FFFFFF"), _lc("block_accent", "#CFC4FF")
     elif paper.DARK:                        # on a dark sheet
         col, soft = paper.INK, paper.SOFT
     else:
