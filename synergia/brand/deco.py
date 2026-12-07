@@ -51,6 +51,34 @@ def frame(img: Image.Image, color, box=FRAME, gap: int = 12) -> Image.Image:
     return _patch(img, x0 - 10, y0 - 10, x1 - x0 + 20, y1 - y0 + 20, draw)
 
 
+def sunburst(img: Image.Image, cx: float, cy: float, r: float, color) -> Image.Image:
+    """An Art Deco medallion: two thin rings, long and short gold rays, a four-point star in the
+    middle and small sparkles around it. Fills the empty sky above Midnight's low titles."""
+    col = tuple(color)
+    pad = int(r * 0.2)
+    size = int(2 * r) + 2 * pad
+
+    def draw(d: ImageDraw.ImageDraw, s: int) -> None:
+        c = size / 2 * s
+        ring = r * 0.36
+        for rr, a, wd in ((ring, 230, 2.2), (ring * 1.14, 140, 1.2)):
+            d.ellipse([c - rr * s, c - rr * s, c + rr * s, c + rr * s], outline=col + (a,), width=int(wd * s))
+        for k in range(32):
+            ang = -math.pi / 2 + k * math.pi / 16
+            long = k % 2 == 0
+            r0, r1 = ring * 1.3, r * (1.0 if k % 4 == 0 else 0.8 if long else 0.6)
+            d.line([(c + r0 * s * math.cos(ang), c + r0 * s * math.sin(ang)),
+                    (c + r1 * s * math.cos(ang), c + r1 * s * math.sin(ang))],
+                   fill=col + (210 if long else 120,), width=int((2.0 if long else 1.2) * s))
+        d.polygon([(c + x * s, c + y * s) for x, y in star_points(0, 0, ring * 0.72)], fill=col + (255,))
+        for k, (fx, fy, fr) in enumerate(((-0.92, -0.55, 0.07), (0.88, -0.7, 0.05), (0.95, 0.5, 0.06),
+                                          (-0.8, 0.75, 0.045))):
+            d.polygon([(c + (fx * r + x) * s, c + (fy * r + y) * s) for x, y in star_points(0, 0, r * fr)],
+                      fill=col + (200,))
+
+    return _patch(img, int(cx - size / 2), int(cy - size / 2), size, size, draw)
+
+
 def moon(d: ImageDraw.ImageDraw, cx: float, cy: float, r: float, phase: float, color, bg, width: float = 3) -> None:
     """A moon: phase 0 = new (an outline), 0.5 = half (right side lit), 1 = full."""
     box = [cx - r, cy - r, cx + r, cy + r]

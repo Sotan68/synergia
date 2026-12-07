@@ -298,8 +298,10 @@ def page(editing: bool = False) -> None:
                 st["previews_for"] = key_now
 
                 async def one(key: str) -> None:
+                    mark = (prof.get("brand") or {}).get("mark")   # e.g. SYNERGIA's drawn logo
                     prof_min = {"brand": {"name": st["name"] or "My Brand",
-                                          **({"logo": st["logo"]} if st["logo"] else {})},
+                                          **({"logo": st["logo"]} if st["logo"] else {}),
+                                          **({"mark": mark} if mark else {})},
                                 "theme": {"preset": key}}
                     try:
                         path = await run.io_bound(theme_preview.make, CFG.output.shared_cache, ROOT,

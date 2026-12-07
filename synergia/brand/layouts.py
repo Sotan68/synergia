@@ -293,6 +293,16 @@ class Cinematic:
         d.line([(self.X, y - 12), (self.X + 64, y - 12)], fill=P.ACCENT, width=3)
         label(img, s, (self.X + 84, y), 34, P.ACCENT)
 
+    def sky(self, img, lays: list[TextLayout], kicker: bool = True) -> Image.Image:
+        """A cover's ornament: the gold sunburst, centred in the empty space above the low title."""
+        from synergia.brand import deco
+        top, bottom = SAFE.y + 30, lays[0].top - (100 if kicker else 50)
+        free = bottom - top
+        if free < 280:
+            return img
+        r = min(230, free * 0.42)
+        return deco.sunburst(img, W / 2, (top + bottom) / 2, r, P.ACCENT)
+
     def low(self, img, items, kicker: str | None = None) -> list[TextLayout]:
         top = self.BOTTOM - total(items)
         lays = stack(items, top)
@@ -306,6 +316,7 @@ class Cinematic:
         concept = text(data["concept"], self.X, w, P.SERIF, 150, 76, "headline", ls=1.0, maxh=640)
         hook = text(data["hook_line"], self.X, w, P.STRONG_W, 56, 40, color=P.SOFT, maxh=240)
         lays = self.low(img, [(concept, 50), (hook, 0)], CFG.engine_a.wording.intro_label)
+        img = self.sky(img, lays)
         P.footer(img, 1, 4)
         return img, lays
 
@@ -331,6 +342,7 @@ class Cinematic:
         if data.get("cover_subtitle"):
             items.append((text(data["cover_subtitle"], self.X, w, P.TEXT_W, 48, 34, color=P.SOFT), 0))
         lays = self.low(img, items)
+        img = self.sky(img, lays, kicker=False)
         P.footer(img)
         if swipe:
             P.swipe_pill(img)
