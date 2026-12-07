@@ -109,6 +109,9 @@ class Checklist:
 
 
 def _checklist_steps(data: dict, seed: int) -> tuple[list[Step], list[float]]:
+    if quiz.STYLE == "editorial":            # Synergia: the magazine-quiz look
+        from synergia.engines import identity_editorial as ed
+        return ed.checklist_steps(data, seed, _window, _chars)
     signs = data["signs"]
     n = len(signs)
     steps, durs = [], []
@@ -313,6 +316,10 @@ def _card(img: Image.Image, x: int, y: int, w: int, h: int, alpha: float = 1.0) 
 
 
 def _pick_steps(data: dict, seed: int) -> tuple[list[Step], list[float]]:
+    if quiz.STYLE == "editorial":            # Synergia: the magazine-quiz look
+        from synergia.engines import identity_editorial as ed
+        return ed.pick_steps(data, seed, _window, _chars, int(_cfg("pick_timer_seconds", 3)),
+                             float(_cfg("reveal_seconds", 2.2)))
     opts, style = data["options"], data["style"]
     n = len(opts)
     steps, durs = [], []
