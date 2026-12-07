@@ -58,6 +58,8 @@ def download(url: str) -> tuple[Path, str, dict]:
             if not cands:
                 raise RuntimeError("Download finished but no video file was found.")
             target = cands[0]
+    from synergia.publish.cleanup import mark_used
+    mark_used(target)                                   # so Clean up keeps downloads still in use
     return target, info.get("title") or target.stem, _credit(info)
 
 

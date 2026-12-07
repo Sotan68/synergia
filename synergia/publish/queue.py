@@ -120,6 +120,12 @@ def remove(folder: Path) -> None:
     save([it for it in load() if not (it.get("folder") == rel and it.get("status") == QUEUED)])
 
 
+
+def forget(folder: Path) -> None:
+    """Drop every entry for a deleted run folder (Clean up only deletes finished ones)."""
+    rel = _rel(folder)
+    save([it for it in load() if it.get("folder") != rel])
+
 # ---------------------------------------------------------------- daily quota
 
 def _nth_sunday(year: int, month: int, n: int) -> date:
