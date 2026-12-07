@@ -10,15 +10,13 @@ Used by synergia/engines/identity.py when the theme's [quiz] style is "editorial
 from __future__ import annotations
 
 import math
-import random
 import re
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from synergia.brand import paper, quiz
+from synergia.brand import paper, pen, quiz
 from synergia.brand.animate import Step
 from synergia.brand.canvas import SAFE, Box
-from synergia.brand.elements import _patch
 from synergia.brand.typography import TextLayout, font, layout_text
 from synergia.config import CFG
 
@@ -52,138 +50,22 @@ def _v_centre(h: int, box: Box = COL, bias: float = 0.42) -> int:
     return box.y + max(0, int((box.h - h) * bias))
 
 
-# ---------------------------------------------------------------- pen marks
-def _jitter(rng: random.Random, amount: float) -> float:
-    return rng.uniform(-amount, amount)
-
-
-def _stroke(d: ImageDraw.ImageDraw, pts: list[tuple[float, float]], width: float, fill) -> None:
-    """A pen line through pts with round ends and joins."""
-    if len(pts) < 2:
-        return
-    d.line(pts, fill=fill, width=int(width), joint="curve")
-    r = width / 2
-    for x, y in (pts[0], pts[-1]):
-        d.ellipse([x - r, y - r, x + r, y + r], fill=fill)
-
-
-def _partial(pts: list[tuple[float, float]], p: float) -> list[tuple[float, float]]:
-    """The first fraction p of a polyline (by length)."""
-    if p >= 1:
-        return pts
-    segs = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
-    goal, out = sum(segs) * max(0.0, p), [pts[0]]
-    for (a, b), L in zip(zip(pts, pts[1:]), segs):
-        if goal <= 0:
-            break
-        if L <= goal:
-            out.append(b)
-            goal -= L
-        else:
-            k = goal / L
-            out.append((a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k))
-            goal = 0
-    return out
-
-
-def _curve(ctrl: list[tuple[float, float]], n: int = 40) -> list[tuple[float, float]]:
-    """A smooth Catmull-Rom curve through the control points."""
-    pts = [ctrl[0]] + ctrl + [ctrl[-1]]
-    out = []
-    for i in range(1, len(pts) - 2):
-        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
-        for k in range(n):
-            t = k / n
-            out.append(tuple(0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - e) * t * t
-                                    + (-a + 3 * b - 3 * c + e) * t ** 3)
-                             for a, b, c, e in zip(p0, p1, p2, p3)))
-    out.append(ctrl[-1])
-    return out
-
-
+# ---------------------------------------------------------------- pen marks (in the theme's ink)
 def pen_box(img: Image.Image, x: int, y: int, size: int, seed: int) -> Image.Image:
-    """An empty tick box drawn by hand: four slightly crooked strokes that overlap at the corners."""
-    rng = random.Random(seed)
-    pad = 10
-
-    def draw(d: ImageDraw.ImageDraw, s: int) -> None:
-        c = [(pad + _jitter(rng, 2), pad + _jitter(rng, 2)),
-             (pad + size + _jitter(rng, 2), pad + _jitter(rng, 2)),
-             (pad + size + _jitter(rng, 2), pad + size + _jitter(rng, 2)),
-             (pad + _jitter(rng, 2), pad + size + _jitter(rng, 2))]
-        for a, b in zip(c, c[1:] + c[:1]):
-            over = 3 + rng.uniform(0, 3)
-            dx, dy = b[0] - a[0], b[1] - a[1]
-            L = math.hypot(dx, dy)
-            ux, uy = dx / L, dy / L
-            _stroke(d, [((a[0] - ux * over) * s, (a[1] - uy * over) * s),
-                        ((b[0] + ux * over) * s, (b[1] + uy * over) * s)], 3.2 * s, INK + (190,))
-
-    return _patch(img, x - pad, y - pad, size + 2 * pad, size + 2 * pad, draw)
+    return pen.box(img, x, y, size, seed, INK)
 
 
 def pen_tick(img: Image.Image, x: int, y: int, size: int, progress: float, seed: int) -> Image.Image:
-    """A quick blue tick through the box at (x, y), overshooting it like a real pen."""
-    if progress <= 0:
-        return img
-    rng = random.Random(seed * 31 + 7)
-    pad = int(size * 0.5)
-    ctrl = [(0.12, 0.52), (0.42, 0.86), (0.78, 0.25), (1.28, -0.38)]
-    ctrl = [((u + _jitter(rng, 0.03)) * size + pad, (v + _jitter(rng, 0.03)) * size + pad) for u, v in ctrl]
-    pts = _curve(ctrl[:2], 10) + _curve(ctrl[1:], 24)[1:]
-
-    def draw(d: ImageDraw.ImageDraw, s: int) -> None:
-        _stroke(d, [(px * s, py * s) for px, py in _partial(pts, progress)], size * 0.17 * s, ACCENT + (255,))
-
-    return _patch(img, x - pad, y - pad, size + 2 * pad, size + 2 * pad, draw)
+    return pen.tick(img, x, y, size, progress, seed, ACCENT)
 
 
 def pen_circle(img: Image.Image, cx: int, cy: int, rx: int, ry: int, progress: float, seed: int,
                width: float = 5, color=ACCENT) -> Image.Image:
-    """A loose hand-drawn loop around (cx, cy): a bit more than one turn, never quite round."""
-    if progress <= 0:
-        return img
-    rng = random.Random(seed)
-    start = math.radians(-120 + _jitter(rng, 20))
-    turn = 2 * math.pi * 1.12
-    wob = [rng.uniform(0.94, 1.06) for _ in range(5)]
-    pts = []
-    for k in range(90):
-        t = k / 89
-        a = start + turn * t
-        f = wob[int(t * 4)] + (wob[min(4, int(t * 4) + 1)] - wob[int(t * 4)]) * ((t * 4) % 1)
-        spiral = 1 + 0.06 * t
-        pts.append((rx * f * spiral * math.cos(a), ry * f * spiral * math.sin(a)))
-    pad = int(width * 2 + max(rx, ry) * 0.15)
-    bw, bh = 2 * (rx + pad), 2 * (ry + pad)
-
-    def draw(d: ImageDraw.ImageDraw, s: int) -> None:
-        pp = [((px + bw / 2) * s, (py + bh / 2) * s) for px, py in _partial(pts, progress)]
-        _stroke(d, pp, width * s, color + (255,))
-
-    return _patch(img, cx - bw // 2, cy - bh // 2, bw, bh, draw)
+    return pen.loop(img, cx, cy, rx, ry, progress, seed, color, width)
 
 
 def pen_arrow(img: Image.Image, x: int, y: int, size: int, progress: float, seed: int) -> Image.Image:
-    """A curly arrow pointing down (towards the comments), starting at (x, y)."""
-    if progress <= 0:
-        return img
-    rng = random.Random(seed)
-    pad = 20
-    ctrl = [(0.0, 0.0), (0.45, 0.12), (0.62, 0.45), (0.5, 0.95)]
-    ctrl = [((u + _jitter(rng, 0.02)) * size + pad, (v + _jitter(rng, 0.02)) * size + pad) for u, v in ctrl]
-    shaft = _curve(ctrl, 20)
-    tip = shaft[-1]
-    head = [(tip[0] - size * 0.2, tip[1] - size * 0.2), tip, (tip[0] + size * 0.18, tip[1] - size * 0.24)]
-
-    def draw(d: ImageDraw.ImageDraw, s: int) -> None:
-        p1 = min(1.0, progress / 0.75)
-        _stroke(d, [(a * s, b * s) for a, b in _partial(shaft, p1)], 5 * s, ACCENT + (255,))
-        if progress > 0.75:
-            _stroke(d, [(a * s, b * s) for a, b in _partial(head, (progress - 0.75) / 0.25)], 5 * s,
-                    ACCENT + (255,))
-
-    return _patch(img, x - pad, y - pad, int(size * 1.2) + 2 * pad, int(size * 1.2) + 2 * pad, draw)
+    return pen.arrow(img, x, y, size, progress, seed, ACCENT)
 
 
 # ---------------------------------------------------------------- paper cards (pick one)

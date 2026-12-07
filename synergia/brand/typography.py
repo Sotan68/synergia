@@ -21,12 +21,15 @@ def font(weight: str, size: int) -> ImageFont.FreeTypeFont:
     """Font by role name from [fonts] in config.toml.
 
     A variable font takes its axis settings after a "|", e.g.
-    "assets/fonts/Newsreader.ttf|Weight=500,Optical Size=36"; unnamed axes keep their default."""
+    "assets/fonts/Newsreader.ttf|Weight=500,Optical Size=36"; unnamed axes keep their default.
+    "Scale=1.35" is not an axis: it enlarges a font that draws small for its size (handwriting),
+    so every layout can ask for the same sizes whatever the theme's font."""
     path, _, axes = getattr(CFG.fonts, weight).partition("|")
-    f = ImageFont.truetype(path, size)
-    if axes:
-        want = {k.strip().lower(): float(v) for k, v in
-                (a.split("=") for a in axes.split(",") if a.strip())}
+    want = {k.strip().lower(): float(v) for k, v in
+            (a.split("=") for a in axes.split(",") if a.strip())}
+    scale = want.pop("scale", 1.0)
+    f = ImageFont.truetype(path, max(1, round(size * scale)))
+    if want:
         f.set_variation_by_axes([want.get(a["name"].decode().lower(), a["default"])
                                  for a in f.get_variation_axes()])
     return f

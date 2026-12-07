@@ -123,12 +123,13 @@ def _frame_background(seed: int, w: int, h: int, variant: int) -> Image.Image | 
         d = ImageDraw.Draw(img, "RGBA")
         x = INNER.x - 44
         d.line([(x, 0), (x, h)], fill=(226, 80, 80, 170), width=3)
-    elif STYLE == "poster":                 # blue blocks above and below the sheet
-        a, b = _lc("block", "#2A45F2"), _lc("block2", "#4A2FD6")
-        _gradient_rows(d, w, 0, POSTER_TOP, a, b)
-        _gradient_rows(d, w, POSTER_BOTTOM, h, b, a)
-    elif STYLE == "cinematic":              # a thin gold frame
-        d.rectangle(FRAME, outline=ACCENT + (110,), width=2)
+    elif STYLE == "poster":                 # a riso-printed orange sun rising off the top corner
+        from synergia.brand import riso
+        img = riso.ink(img, lambda dd, s: riso.circle(dd, s, w - 40, INNER.y - 40, 230),
+                       _lc("orange", "#E8622C"), seed + variant)
+    elif STYLE == "cinematic":              # the gold Art Deco frame
+        from synergia.brand import deco
+        img = deco.frame(img, ACCENT)
     elif STYLE == "cards":
         img = _floating_card(img)
     return img
@@ -201,13 +202,12 @@ def _frame_header(img: Image.Image, label: str, num: int | None, right: str | No
         if right:
             d.text((x1, y), right, font=note, fill=MUTED, anchor="rs")
 
-    elif STYLE == "poster":                 # on the blue block: big lavender number, white label
-        on, soft = _lc("on_block", "#FFFFFF"), _lc("block_accent", "#CFC4FF")
-        y -= 26                             # sit inside the block, clear of its lower edge
+    elif STYLE == "poster":                 # a big orange number, the label in cobalt caps
+        on, soft = TEXT, MUTED
         x = x0
         if num is not None:
             f = font(HEAVY, 88)
-            d.text((x - 4, y + 10), f"{num:02d}", font=f, fill=soft, anchor="ls")
+            d.text((x - 4, y + 10), f"{num:02d}", font=f, fill=ACCENT, anchor="ls")
             x += f.getlength(f"{num:02d}") + 22
         d.text((x, y), label, font=font(BOLD, 44), fill=on, anchor="ls")
         if right:
@@ -292,6 +292,10 @@ def header(img: Image.Image, label: str, num: int | None = None, right: str | No
 
 def footer(img: Image.Image, page: int | None = None, total: int | None = None) -> None:
     """Logo mark + "Synergia" on the left, "02 / 06" on the right, under the card."""
+    from synergia.brand import chrome
+    if chrome.custom():                     # the theme signs its slides its own way
+        chrome.mark(img, page, total)
+        return
     base = safe_for(img.height).bottom - 4
     if STYLE == "cobalt":                   # under the card, on the blue
         col, soft = (255, 255, 255), (214, 220, 255)

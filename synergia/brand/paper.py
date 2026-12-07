@@ -36,6 +36,12 @@ NUM_W = "numeral"         # Engine B's big point numbers
 SERIF_IN_SANS = 1.18      # serif italic accent inside Inter text: scale to match the x-height
 
 
+def on(color) -> tuple[int, int, int]:
+    """Readable type on a block of `color`: the ink on a light colour, white on a dark one."""
+    lum = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]
+    return INK if lum > 150 else (255, 255, 255)
+
+
 def highlight(where: str) -> dict:
     """layout_text keyword arguments for **highlighted** words, in the theme's style.
 
@@ -49,7 +55,8 @@ def highlight(where: str) -> dict:
             kw["accent_scale"] = SERIF_IN_SANS
     elif style == "marker":
         kw["marker"] = hex_to_rgb(getattr(L, "marker", P.accent))
-        kw["accent_color"] = hex_to_rgb(getattr(L, "marker_ink", P.ink))
+        ink = getattr(L, "marker_ink", None)            # default: whatever reads on the marker
+        kw["accent_color"] = hex_to_rgb(ink) if ink else on(kw["marker"])
     elif style == "underline":
         kw["underline"], kw["accent_color"] = ACCENT, INK
     return kw
@@ -126,6 +133,22 @@ def _background(seed: int, w: int, h: int, variant: int, kind: str = "paper") ->
         return _plain(seed, w, h, variant, kind == "gradient")
     if kind == "notebook":
         return notebook_lines(_background(seed, w, h, variant, "paper"))
+    if kind == "night":                         # a soft glow from above and a faint starfield
+        base = np.asarray(_plain(seed, w, h, variant, False), np.float32).copy()
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        dist = np.sqrt(((xx - w * 0.5) / w) ** 2 + ((yy - h * 0.1) / (h * 0.75)) ** 2)
+        base += (np.clip(1 - dist, 0, 1) ** 2)[..., None] * np.array([16, 18, 34], np.float32)
+        out = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        rng = np.random.default_rng(seed * 31 + variant)
+        for _ in range(int(w * h / 9000)):
+            x, y = rng.uniform(0, w), rng.uniform(0, h)
+            r = rng.choice([0.8, 1.1, 1.5, 2.1], p=[0.5, 0.3, 0.15, 0.05])
+            a = int(rng.uniform(40, 150))
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(240, 232, 214, a))
+        out.alpha_composite(layer)
+        return out.convert("RGB")
     if kind == "scanlines":                     # a CRT screen: faint horizontal lines
         out = _plain(seed, w, h, variant, False).convert("RGBA")
         layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -205,7 +228,14 @@ def footer_baseline(img: Image.Image) -> int:
 def footer(img: Image.Image, page: int | None = None, total: int | None = None,
            align: str = "left", ink=None, soft=None, show_page: bool = True) -> None:
     """Logo mark + the brand name (left or centred) and an optional "02 / 06" page count on the
-    right. ink / soft: colours for a footer that sits on a coloured block."""
+    right. ink / soft: colours for a footer that sits on a coloured block.
+
+    Only the Synergia theme signs its slides this way; the others draw their own mark
+    (synergia.brand.chrome)."""
+    from synergia.brand import chrome
+    if chrome.custom():
+        chrome.mark(img, page if show_page else None, total)
+        return
     ink, soft = ink or INK, soft or SOFT
     box = safe_for(img.height)
     base = footer_baseline(img)
@@ -271,6 +301,10 @@ def arrow(draw: ImageDraw.ImageDraw, x: float, y: float, size: int, fill) -> flo
 
 def swipe_pill(img: Image.Image) -> None:
     """Navy 'Swipe →' pill on the right of the footer row (carousel covers)."""
+    from synergia.brand import chrome
+    if chrome.custom():
+        chrome.swipe(img)
+        return
     box = safe_for(img.height)
     base = footer_baseline(img)
     f = font(STRONG_W, 30)

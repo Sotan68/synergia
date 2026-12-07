@@ -47,6 +47,21 @@ def _window(n_chars: int, lo: float, hi: float) -> float:
 
 HEAD = "Quick quiz"            # header on every slide
 
+# Each theme draws Engine E its own way: [quiz] style -> module in synergia/engines/.
+LOOKS = {"editorial": "identity_editorial", "notebook": "identity_notebook", "poster": "identity_poster",
+         "cinematic": "identity_tarot", "cards": "identity_deck",
+         "swiss": "identity_swiss", "gazette": "identity_gazette",
+         "terminal": "identity_term"}
+
+
+def _look():
+    """The theme's Engine E module, or None for the shared layout below."""
+    name = LOOKS.get(quiz.STYLE)
+    if not name:
+        return None
+    import importlib
+    return importlib.import_module(f"synergia.engines.{name}")
+
 
 def _sheet_step(bg: Image.Image, big: str, small: str, total: int | None, page: int,
                 pages: int) -> tuple[Step, float]:
@@ -109,9 +124,9 @@ class Checklist:
 
 
 def _checklist_steps(data: dict, seed: int) -> tuple[list[Step], list[float]]:
-    if quiz.STYLE == "editorial":            # Synergia: the magazine-quiz look
-        from synergia.engines import identity_editorial as ed
-        return ed.checklist_steps(data, seed, _window, _chars)
+    look = _look()
+    if look:                                 # the theme's own Engine E
+        return look.checklist_steps(data, seed, _window, _chars)
     signs = data["signs"]
     n = len(signs)
     steps, durs = [], []
@@ -316,10 +331,10 @@ def _card(img: Image.Image, x: int, y: int, w: int, h: int, alpha: float = 1.0) 
 
 
 def _pick_steps(data: dict, seed: int) -> tuple[list[Step], list[float]]:
-    if quiz.STYLE == "editorial":            # Synergia: the magazine-quiz look
-        from synergia.engines import identity_editorial as ed
-        return ed.pick_steps(data, seed, _window, _chars, int(_cfg("pick_timer_seconds", 3)),
-                             float(_cfg("reveal_seconds", 2.2)))
+    look = _look()
+    if look:                                 # the theme's own Engine E
+        return look.pick_steps(data, seed, _window, _chars, int(_cfg("pick_timer_seconds", 3)),
+                               float(_cfg("reveal_seconds", 2.2)))
     opts, style = data["options"], data["style"]
     n = len(opts)
     steps, durs = [], []

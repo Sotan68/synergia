@@ -150,7 +150,7 @@ def test_from_draft_drives_prompts(tmp_path, monkeypatch):
 def test_every_theme_has_a_layout_and_numeral(name):
     t = themes.expand(name)
     assert t["layout"]["bg"] in ("paper", "grid", "notebook", "gradient", "flat", "scanlines",
-                                 "halftone")
+                                 "halftone", "night")
     from synergia.brand.layouts import BLUEPRINTS
     assert t["layout"]["blueprint"] in ("editorial", *BLUEPRINTS)
     assert t["layout"]["align"] in ("left", "center")
@@ -164,6 +164,29 @@ def test_every_theme_has_a_layout_and_numeral(name):
 def test_every_theme_frames_engines_d_e_its_own_way():
     styles = [themes.THEMES[n]["quiz"]["style"] for n in themes.THEMES]
     assert len(set(styles)) == len(styles)
+
+
+def test_every_theme_signs_its_slides_with_a_known_chrome():
+    from synergia.brand import chrome
+    for name, t in themes.THEMES.items():
+        kind = t["layout"].get("chrome", "footer")
+        assert kind == "footer" or kind in chrome._MARKS, name
+
+
+def test_theme_engine_e_modules_exist():
+    import importlib
+    from synergia.engines import identity
+    for style, module in identity.LOOKS.items():
+        m = importlib.import_module(f"synergia.engines.{module}")
+        assert callable(m.checklist_steps) and callable(m.pick_steps), style
+
+
+def test_fonts_the_themes_use_are_downloaded_by_setup():
+    import setup_assets
+    for name, t in themes.THEMES.items():
+        for role, spec in t["fonts"].items():
+            file = spec.split("|")[0].rsplit("/", 1)[-1]
+            assert file in setup_assets.SERIF or (config.ROOT / "assets" / "fonts" / file).is_file(),                 f"{name}.{role}: {file}"
 
 
 def test_old_theme_names_still_load():

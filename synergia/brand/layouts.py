@@ -3,8 +3,8 @@
 - editorial  (Synergia)  the original layout, kept in engines/psychology.py and listicle.py
 - notebook   (Notebook)  ruled paper with a red margin; text sits on the lines, a sticky note,
                          numbers in hand-drawn circles
-- poster     (Cobalt)    a big colour block holding giant headlines / numbers, text below it
-- cinematic  (Midnight)  a thin frame, a huge faint watermark number, text anchored low
+- poster     (Cobalt)    a two-colour risograph print: orange / cobalt shapes, cobalt type
+- cinematic  (Midnight)  a gold Art Deco frame on a night sky, text anchored low like film titles
 - cards      (Sunset)    content on a floating card with a sticker label or a number badge
 - swiss      (Minimal)   asymmetric grid: giant numeral top-left, red bar, page count top-right,
                          text anchored bottom-left
@@ -202,69 +202,77 @@ class Notebook:
 
 # ================================================================ poster
 class Poster:
-    """A big colour block holding the headline or number; text below it on the light sheet."""
-    ON = _c("on_block", "#FFFFFF")
-    BLOCK_ACCENT = _c("block_accent", "#CFC4FF")
+    """A two-colour risograph print on cream: big shapes (a sun, overlapping circles, a rising half
+    sun) printed in orange and cobalt with a grainy ink, cobalt type set over them."""
+    ORANGE = _c("orange", "#E8622C")
+    COBALT = _c("cobalt", "#1F3A93")
 
-    @staticmethod
-    def block(img: Image.Image, bottom: int) -> Image.Image:
-        a, b = _c("block", "#2A45F2"), _c("block2", "#4A2FD6")
+    def _ink(self, img, draw, color, seed=0, offset=(0, 0)):
+        from synergia.brand import riso
+        img.paste(riso.ink(img, draw, color, seed, offset))
+
+    def caps(self, img, s: str, x: int, y: int, color=None, size: int = 32) -> None:
+        f = font(P.STRONG_W, size)
         d = ImageDraw.Draw(img)
-        for y in range(0, bottom):
-            k = y / max(1, bottom)
-            d.line([(0, y), (W, y)], fill=tuple(int(p + (q - p) * k) for p, q in zip(a, b)))
-        return img
+        for ch in s.upper():
+            d.text((x, y), ch, font=f, fill=tuple(color or self.ORANGE), anchor="ls")
+            x += f.getlength(ch) + 4
 
     def a_hook(self, img, data):
-        split = 1110
-        self.block(img, split)
-        label(img, CFG.engine_a.wording.intro_label, (SAFE.x, SAFE.y + 90), 38, self.BLOCK_ACCENT)
-        concept = text(data["concept"], SAFE.x, SAFE.w, P.SERIF, 172, 80, "headline", ls=0.98,
-                       color=self.ON, maxh=640)
-        concept = put(concept, split - 80 - concept.height)
-        hook = put(text(data["hook_line"], SAFE.x, SAFE.w, P.STRONG_W, 64, 44, maxh=260), split + 90)
+        from synergia.brand import riso
+        self._ink(img, lambda d, s: riso.circle(d, s, W - 120, SAFE.y + 220, 270), self.ORANGE, 1)
+        self.caps(img, CFG.engine_a.wording.intro_label, SAFE.x, SAFE.y + 70)
+        concept = text(data["concept"], SAFE.x, SAFE.w, P.SERIF, 170, 80, "headline", ls=0.96, maxh=700)
+        hook = text(data["hook_line"], SAFE.x, SAFE.w - 60, P.STRONG_W, 62, 42, color=P.SOFT, maxh=280)
+        lays = stack([(concept, 70), (hook, 0)], SAFE.y + 330)
         P.footer(img, 1, 4)
-        return img, [concept, hook]
+        return img, lays
 
     def a_para(self, img, num, name, body):
-        split = 690
-        self.block(img, split)
-        label(img, f"{num:02d}", (SAFE.x - 8, split - 150), 250, self.ON, P.NUM_W)
-        label(img, name, (SAFE.x, split - 70), 40, self.BLOCK_ACCENT)
-        para = text(body, SAFE.x, SAFE.w, P.PARA_W, 68, 44, "paragraph", ls=1.24,
-                    maxh=FOOT - split - 120)
+        from synergia.brand import riso
+        nf = lambda sz: font(P.NUM_W, sz)                                  # noqa: E731
+        self._ink(img, lambda d, s: riso.glyphs(d, s, (SAFE.x - 14, SAFE.y + 330), f"{num:02d}", nf, 380),
+                  self.ORANGE, num)
+        self.caps(img, name, SAFE.x, SAFE.y + 400, P.INK)
+        para = text(body, SAFE.x, SAFE.w, P.PARA_W, 66, 44, "paragraph", ls=1.24, maxh=FOOT - SAFE.y - 520)
         P.footer(img, num, 4)
-        return img, [put(para, split + 90)]
+        return img, [put(para, SAFE.y + 480)]
 
     def a_shift(self, img, body):
-        self.block(img, H)
-        lay = text(body, SAFE.x, SAFE.w, P.SERIF, 116, 64, "headline", align="center", ls=1.04,
-                   color=self.ON, maxh=900)
-        P.footer(img, align="center", ink=self.ON, soft=self.ON)
-        return img, [put(lay, SAFE.y + (FOOT - SAFE.y - lay.height) // 2)]
+        from synergia.brand import riso
+        self._ink(img, lambda d, s: riso.half_sun(d, s, W // 2, FOOT + 40, 400), self.ORANGE, 3)
+        lay = text(body, SAFE.x + 20, SAFE.w - 40, P.SERIF, 112, 62, "headline", align="center", ls=1.02,
+                   maxh=620)
+        P.footer(img, align="center")
+        return img, [put(lay, SAFE.y + 80 + max(0, (560 - lay.height) // 2))]
 
     def b_cover(self, img, data, swipe):
-        split = 1150
-        self.block(img, split)
-        title = text(data["cover_title"], SAFE.x, SAFE.w, P.SERIF, 150, 72, "headline", ls=1.0,
-                     color=self.ON, maxh=760)
-        lays = [put(title, split - 80 - title.height)]
+        from synergia.brand import riso
+        title = text(data["cover_title"], SAFE.x, SAFE.w, P.SERIF, 150, 72, "headline", ls=0.98, maxh=640)
+        items = [(title, 50)]
         if data.get("cover_subtitle"):
-            lays.append(put(text(data["cover_subtitle"], SAFE.x, SAFE.w, P.TEXT_W, 50, 36,
-                                 color=P.SOFT), split + 90))
+            items.append((text(data["cover_subtitle"], SAFE.x, SAFE.w - 120, P.TEXT_W, 50, 36, color=P.SOFT), 0))
+        lays = stack(items, SAFE.y + 60)
+        free = lays[-1].top + lays[-1].height + 50           # two overprinted circles in the space left
+        r = max(120, min(230, (FOOT - 20 - free) // 2))
+        cy = FOOT - 20 - r
+        self._ink(img, lambda d, s: riso.circle(d, s, W - 150 - int(r * 1.3), cy, r), self.ORANGE, 4)
+        self._ink(img, lambda d, s: riso.circle(d, s, W - 150, cy - int(r * 0.4), int(r * 0.88)), self.COBALT, 5,
+                  (3, -2))
         P.footer(img)
         if swipe:
             P.swipe_pill(img)
         return img, lays
 
     def b_point(self, img, i, p, page, pages):
-        split = 760
-        self.block(img, split)
-        label(img, f"{i:02d}", (SAFE.x - 14, split - 70), 440, self.BLOCK_ACCENT, P.NUM_W)
-        title = text(p["title"], SAFE.x, SAFE.w, P.SERIF, 96, 56, "headline", ls=1.04, maxh=330)
-        body = text(p["body"], SAFE.x, SAFE.w, P.TEXT_W, 50, 34, color=P.SOFT, ls=1.34, maxh=300)
+        from synergia.brand import riso
+        cx, cy, r = SAFE.x + 110, SAFE.y + 170, 110
+        self._ink(img, lambda d, s: riso.circle(d, s, cx, cy, r), self.ORANGE, i)
+        ImageDraw.Draw(img).text((cx, cy + 6), str(i), font=font(P.NUM_W, 150), fill=P.PAPER, anchor="mm")
+        title = text(p["title"], SAFE.x, SAFE.w, P.SERIF, 100, 58, "headline", ls=1.0, maxh=380)
+        body = text(p["body"], SAFE.x, SAFE.w, P.TEXT_W, 52, 36, color=P.SOFT, ls=1.32, maxh=340)
         P.footer(img, page, pages)
-        return img, stack([(title, 44), (body, 0)], split + 90)
+        return img, stack([(title, 44), (body, 0)], cy + r + 90)
 
 
 # ================================================================ cinematic
@@ -273,15 +281,12 @@ class Cinematic:
     X, BOTTOM = SAFE.x + 40, FOOT - 40
 
     def frame(self, img: Image.Image, mark: str | None = None) -> None:
-        d = ImageDraw.Draw(img, "RGBA")
-        d.rectangle([60, 190, W - 60, SAFE.bottom + 50], outline=P.ACCENT + (90,), width=2)
-        if mark:   # a faint watermark number, composited so it really is see-through
-            layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-            ImageDraw.Draw(layer).text((W - 110, 820), mark, font=font(P.NUM_W, 560),
-                                       fill=P.ACCENT + (34,), anchor="rs")
-            rgba = img.convert("RGBA")
-            rgba.alpha_composite(layer)
-            img.paste(rgba.convert("RGB"))
+        """The gold Art Deco frame (mark: the slide's number, set small in roman numerals top-right)."""
+        from synergia.brand import deco
+        img.paste(deco.frame(img, P.ACCENT))
+        if mark:
+            ImageDraw.Draw(img).text((SAFE.right - 10, SAFE.y + 40), deco.roman(int(mark)),
+                                     font=font(P.NUM_W, 54), fill=P.ACCENT, anchor="rs")
 
     def kicker(self, img: Image.Image, s: str, y: int) -> None:
         d = ImageDraw.Draw(img)
@@ -406,17 +411,31 @@ class Cards:
         return img, lays
 
 
+def top_chrome(img: Image.Image, top: int, page: int | None, pages: int | None, ink=None, bar=None) -> None:
+    """Minimal's signature: a bar in the theme's colour and the name in caps beside it; the page
+    number top-right."""
+    from synergia.brand.elements import footer_name
+    ink = ink or P.INK
+    d = ImageDraw.Draw(img)
+    d.rectangle([SAFE.x, top, SAFE.x + 120, top + 16], fill=bar or P.ACCENT)
+    f = font(P.STRONG_W, 28)
+    x = SAFE.x + 144
+    for ch in footer_name().upper():
+        d.text((x, top + 17), ch, font=f, fill=ink, anchor="ls")
+        x += f.getlength(ch) + 4
+    if page:
+        d.text((SAFE.right, top + 40), f"{page}/{pages}", font=font(P.NUM_W, 96), fill=ink, anchor="rs")
+
+
 # ================================================================ swiss
 class Swiss:
     """Asymmetric grid: giant numeral top-left, a red bar, page count top-right, text bottom-left."""
     TOP = SAFE.y + 60
 
     def chrome(self, img, page: int | None, pages: int | None) -> None:
-        d = ImageDraw.Draw(img)
-        d.rectangle([SAFE.x, self.TOP, SAFE.x + 150, self.TOP + 18], fill=P.ACCENT)
-        if page:
-            d.text((SAFE.right, self.TOP + 22), f"{page}/{pages}", font=font(P.NUM_W, 46),
-                   fill=P.INK, anchor="rs")
+        """Minimal signs its slides at the top: a black bar with the name beside it, the page
+        number big on the right."""
+        top_chrome(img, self.TOP, page, pages)
 
     def bottom(self, items) -> list[TextLayout]:
         return stack(items, FOOT - 20 - total(items))
@@ -433,7 +452,7 @@ class Swiss:
 
     def a_para(self, img, num, name, body):
         self.chrome(img, num, 4)
-        label(img, f"{num:02d}", (SAFE.x - 14, self.TOP + 400), 380, P.INK, P.NUM_W)
+        label(img, f"{num:02d}", (SAFE.x - 14, self.TOP + 400), 380, P.ACCENT, P.NUM_W)
         label(img, name, (SAFE.x, self.TOP + 470), 40, P.ACCENT)
         para = text(body, SAFE.x, SAFE.w, P.PARA_W, 60, 42, "paragraph", ls=1.24, maxh=560)
         P.footer(img, show_page=False)
@@ -472,27 +491,22 @@ class Gazette:
     """A newspaper front page: masthead with the brand name over double rules, a dateline,
     heavy serif headlines, red kickers, column rules and a giant red quotation mark."""
 
-    def masthead(self, img, page: int, pages: int) -> int:
-        """Draw the masthead; returns the y where the page content starts."""
-        from synergia.brand.elements import footer_name, logo
+    def masthead(self, img, page: int, pages: int, motto: str = "Explained in plain words") -> int:
+        """Draw the masthead (the brand name, no logo: Gazette signs its pages up here, never in a
+        footer); returns the y where the page content starts."""
+        from synergia.brand.elements import footer_name
         d = ImageDraw.Draw(img)
         name, size = footer_name(), 84
         while size > 40 and font(P.SERIF, size).getlength(name) > SAFE.w - 90:
             size -= 4
-        f = font(P.SERIF, size)
-        mark = logo(48)
-        mw = mark.width + 18 if mark else 0
-        x = round(W / 2 - (mw + f.getlength(name)) / 2)
         base = SAFE.y + 76
-        if mark:
-            img.paste(mark, (x, base - 18 - mark.height // 2), mark)
-        d.text((x + mw, base), name, font=f, fill=P.INK, anchor="ls")
+        d.text((W // 2, base), name, font=font(P.SERIF, size), fill=P.INK, anchor="ms")
         y = base + 26
         d.rectangle([SAFE.x, y, SAFE.right, y + 5], fill=P.INK)
         d.line([(SAFE.x, y + 13), (SAFE.right, y + 13)], fill=P.INK, width=2)
         small = font(P.TEXT_W, 28)
         d.text((SAFE.x, y + 52), f"No. {page:02d}", font=small, fill=P.SOFT, anchor="ls")
-        d.text((W // 2, y + 52), "Explained in plain words", font=small, fill=P.SOFT, anchor="ms")
+        d.text((W // 2, y + 52), motto, font=font(P.SERIF_I, 30), fill=P.SOFT, anchor="ms")
         d.text((SAFE.right, y + 52), f"Page {page} of {pages}", font=small, fill=P.SOFT, anchor="rs")
         d.line([(SAFE.x, y + 70), (SAFE.right, y + 70)], fill=P.INK, width=2)
         return y + 70
@@ -540,14 +554,8 @@ class Gazette:
             items.append((text(data["cover_subtitle"], SAFE.x + 40, SAFE.w - 80, P.TEXT_W, 52, 38,
                                align="center", color=P.SOFT), 0))
         lays = stack(items, top + 120 + max(0, (FOOT - top - 120 - total(items)) // 2))
-        if swipe:   # on the footer line, with a drawn arrow if the font has no "→"
-            y = SAFE.bottom - 14
-            f = font(P.STRONG_W, 32)
-            d = ImageDraw.Draw(img)
-            aw = 32 * 0.9
-            d.text((SAFE.right - aw - 16, y), "Continued on the next page", font=f, fill=P.ACCENT,
-                   anchor="rs")
-            P.arrow(d, SAFE.right - aw, y - 11, 32, P.ACCENT)
+        if swipe:
+            P.swipe_pill(img)
         return img, lays
 
     def b_point(self, img, i, p, page, pages):
@@ -569,7 +577,7 @@ class Terminal:
     X, WCOL = 124, SAFE.right - 124
 
     def window(self, img, title: str) -> None:
-        from synergia.brand.elements import footer_name
+        """The window frame; the name is in the tmux status bar at the bottom, not up here."""
         d = ImageDraw.Draw(img, "RGBA")
         b = self.WIN
         d.rounded_rectangle([b.x, b.y, b.right, b.bottom], 26, fill=_c("window", "#0F1512") + (255,),
@@ -579,8 +587,7 @@ class Terminal:
         for k, col in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
             cx = b.x + 44 + k * 38
             d.ellipse([cx - 12, b.y + 25, cx + 12, b.y + 49], fill=col + (255,))
-        d.text((W // 2, b.y + 47), f"{footer_name().lower()} — {title}", font=font(P.TEXT_W, 28),
-               fill=P.SOFT, anchor="ms")
+        d.text((W // 2, b.y + 47), f"~/{title}", font=font(P.TEXT_W, 28), fill=P.SOFT, anchor="ms")
 
     def say(self, img, s: str, y: int, color=None, size: int = 38) -> None:
         ImageDraw.Draw(img).text((self.X, y), s, font=font(P.TEXT_W, size), fill=tuple(color or P.SOFT),

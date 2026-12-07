@@ -17,7 +17,7 @@ WANTED = ["Inter-Bold.ttf", "Inter-SemiBold.ttf", "Inter-Medium.ttf", "Inter-Bla
           "InterDisplay-Medium.ttf", "InterDisplay-SemiBold.ttf", "InterDisplay-Bold.ttf"]
 # Theme fonts from the Google Fonts repo (all OFL): Instrument Serif, Newsreader, Bricolage
 # Grotesque, Space Grotesk, Fraunces, DM Sans, DM Serif Display, Playfair Display, Libre Franklin,
-# JetBrains Mono and Rubik.
+# JetBrains Mono, Rubik, Caveat, Manrope and Archivo.
 GF = "https://github.com/google/fonts/raw/main/ofl/"
 SERIF = {"InstrumentSerif-Regular.ttf": "instrumentserif/InstrumentSerif-Regular.ttf",
          "InstrumentSerif-Italic.ttf": "instrumentserif/InstrumentSerif-Italic.ttf",
@@ -44,7 +44,14 @@ SERIF = {"InstrumentSerif-Regular.ttf": "instrumentserif/InstrumentSerif-Regular
          "JetBrainsMono.ttf": "jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
          "jetbrainsmono-OFL.txt": "jetbrainsmono/OFL.txt",
          "Rubik.ttf": "rubik/Rubik%5Bwght%5D.ttf",
-         "rubik-OFL.txt": "rubik/OFL.txt"}
+         "rubik-OFL.txt": "rubik/OFL.txt",
+         # Notebook's handwriting, Midnight's text font, Minimal's grotesque
+         "Caveat.ttf": "caveat/Caveat%5Bwght%5D.ttf",
+         "caveat-OFL.txt": "caveat/OFL.txt",
+         "Manrope.ttf": "manrope/Manrope%5Bwght%5D.ttf",
+         "manrope-OFL.txt": "manrope/OFL.txt",
+         "Archivo.ttf": "archivo/Archivo%5Bwdth,wght%5D.ttf",
+         "archivo-OFL.txt": "archivo/OFL.txt"}
 YUNET_URLS = [
     "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
     "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
@@ -102,6 +109,8 @@ def setup_yunet() -> None:
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")     # the arrows and ticks below
     try:
         setup_fonts()
         setup_yunet()

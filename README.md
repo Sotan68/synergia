@@ -25,22 +25,22 @@ On an NVIDIA GPU, Whisper runs on CUDA automatically and falls back to the CPU i
 
 ### First launch: set up your brand
 The first time you run Synergia it asks about your brand before anything else (`--gui` opens the setup page in the browser; the console asks the same questions):
-1. **Brand**: name and an optional logo (a PNG with a transparent background works best). Both appear in every slide footer.
+1. **Brand**: name and an optional logo (a PNG with a transparent background works best). How they appear depends on the theme (see the table below): some themes show the logo and name, some only the name, some only the page.
 2. **Your niche**: describe what you post about in a sentence or two, and who it's for. Claude drafts the rest: the writing voice, the subjects you cover, example topics, the wording of Engine A's three slides (e.g. "The mistake / Why it happens / The fix" for fitness), hashtags for each format, and keywords for the podcast clip finder.
 3. **Review**: every drafted field is editable. Or skip Claude and fill them in yourself.
 4. **Theme**: pick a look. Each card shows a preview of your own slides. Every theme has its own fonts, colours and layout:
 
-   | Theme | Background | Text | Highlighted words | Fonts |
+   | Theme | Look | Signed with | Quiz videos (Engine E) | Fonts |
    |---|---|---|---|---|
-   | **Synergia** | textured paper | left | blue serif italic | Instrument Serif, Inter Display, Newsreader |
-   | **Notebook** | graph paper | left | yellow highlighter | Space Grotesk |
-   | **Cobalt** | blue gradient | centred | lavender highlighter | Bricolage Grotesque |
-   | **Midnight** | dark navy | left | gold | Fraunces, DM Sans |
-   | **Sunset** | cream-to-peach | centred | coral italic | DM Serif Display, DM Sans |
-   | **Minimal** | pure white | left | red underline | Inter |
-   | **Gazette** | newsprint front page | masthead + columns | red | Playfair Display, Libre Franklin |
-   | **Terminal** | code window on a dark screen | commands + comments | amber | JetBrains Mono |
-   | **Pop** | bright yellow, halftone dots | stickers + hard-shadow cards | pink highlighter | Rubik |
+   | **Synergia** | lavender textured paper, blue serif italic | logo, name and "02 / 06" in the footer | editorial cards | Instrument Serif, Inter Display, Newsreader |
+   | **Notebook** | ruled paper, handwriting, yellow highlighter, red pen | a handwritten "Name · p. 3" | ticks on the lines, sticky notes | Caveat, Space Grotesk |
+   | **Cobalt** | riso print: cobalt and orange inks on cream | the name only, centred | printed numerals, arches, cards | Bricolage Grotesque |
+   | **Midnight** | antique gold on a starry night, an Art Deco frame | the page in roman numerals | tarot cards that flip | Fraunces, Manrope |
+   | **Sunset** | peach-to-rose sky, cream cards, plum and magenta | carousel dots | a card deck with rubber stamps | DM Serif Display, DM Sans |
+   | **Minimal** | Swiss: black on grey-white with signal orange | bar, name and page at the top | giant numbers, an A–D grid | Archivo |
+   | **Gazette** | a newspaper front page, deep red kickers | the name as the masthead | a ballot, classified ads, drop caps | Playfair Display, Newsreader, Libre Franklin |
+   | **Terminal** | a code window, phosphor green and amber | a tmux status bar | a shell session, a select menu | JetBrains Mono |
+   | **Pop** | bright yellow, halftone dots, stickers, hard shadows | logo, name and page in the footer | editorial cards with stickers | Rubik |
 5. **Engines**: tick the formats you want; the others disappear from the menus and from Autopilot.
 
 ### Profiles
